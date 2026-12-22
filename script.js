@@ -158,6 +158,7 @@ const fs = {
     '~/projects': {
         dirs: [],
         files: [
+            'tidy',
             'shelf_tv_launcher',
             'guardian_state_recognizer',
             'cancer_predictor',

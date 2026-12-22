@@ -612,6 +612,10 @@ body {
     line-height: 1.55;
 }
 
+.project-card a {
+    color: var(--green);
+}
+
 /* === CONTACT === */
 .contact-json {
     font-family: var(--mono);
