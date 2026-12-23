@@ -2,18 +2,31 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Izaak W. White // Terminal</title>
+    <meta name="description" content="Izaak W. White, software developer and hardware tinkerer. Associate Software Engineer at NetJets in Columbus, OH. Projects, skills, resume and a few playable demos." />
+    <link rel="canonical" href="https://izaakwhite.github.io/" />
+    <meta name="theme-color" content="#000000" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Izaak W. White" />
+    <meta property="og:title" content="Izaak W. White // Terminal" />
+    <meta property="og:description" content="Izaak W. White, software developer and hardware tinkerer. Associate Software Engineer at NetJets in Columbus, OH. Projects, skills, resume and a few playable demos." />
+    <meta property="og:url" content="https://izaakwhite.github.io/" />
+    <meta property="og:image" content="https://izaakwhite.github.io/assets/social-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Green-on-black terminal reading: Hello, I'm Izaak W. White. software developer // hardware tinkerer" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Izaak W. White // Terminal" />
+    <meta name="twitter:description" content="Izaak W. White, software developer and hardware tinkerer. Associate Software Engineer at NetJets in Columbus, OH. Projects, skills, resume and a few playable demos." />
+    <meta name="twitter:image" content="https://izaakwhite.github.io/assets/social-preview.png" />
     <link rel="icon" type="image/x-icon" href="./assets/favico.ico" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="preload" href="./assets/fonts/roboto-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
-    <div class="scanlines"></div>
-    <div class="crt-flicker"></div>
+    <div class="scanlines" aria-hidden="true"></div>
+    <div class="crt-flicker" aria-hidden="true"></div>
 
     <aside class="sidebar">
         <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
@@ -69,13 +82,13 @@
             <div class="terminal-title">izaak@portfolio: ~/<span id="title-section">home</span></div>
             <div class="terminal-meta">
                 <div class="terminal-clock" id="clock">00:00:00</div>
-                <div class="terminal-ip" id="ip">IP: ---</div>
+                <button type="button" id="ip" class="terminal-ip ip-reveal">IP: show</button>
                 <div class="terminal-ip" id="loc">LOC: ---</div>
             </div>
         </header>
 
         <section id="home" class="screen active">
-            <pre class="ascii">
+            <pre class="ascii" aria-hidden="true">
  ___ ________  ________  ________  ___  __
 |\  \|\_____  \|\   __  \|\   __  \|\  \|\  \
 \ \  \\|___/  /\ \  \|\  \ \  \|\  \ \  \/  /|_
@@ -100,7 +113,7 @@
                 <div id="terminal-output" class="terminal-output"></div>
                 <form id="shell-form" class="shell-input-row" autocomplete="off">
                     <span class="prompt">root@izaak</span><span class="sep">:</span><span class="path" id="cwd-display">~</span><span class="sep">$</span>
-                    <input type="text" id="shell-input" class="shell-input" spellcheck="false" autocapitalize="off" autocorrect="off" />
+                    <input type="text" id="shell-input" class="shell-input" aria-label="Terminal command" spellcheck="false" autocapitalize="off" autocorrect="off" />
                 </form>
             </div>
         </section>
@@ -151,7 +164,7 @@
                 </div>
                 <div class="info-card">
                     <h3>// EDUCATION</h3>
-                    <p>B.Sc. Computer Science <3.89/4.0></3.89></p>
+                    <p>B.Sc. Computer Science (3.89/4.0)</p>
                     <p>Business Cyber-Security Management Cert.</p>
                 </div>
                 <div class="info-card">
@@ -221,7 +234,7 @@
             <h2 class="section-title">// PROJECTS</h2>
 
             <div class="projects-grid">
-                <article class="project-card">
+                <article class="project-card project-card-link">
                     <h3>&gt; tidy</h3>
                     <p>A command-line tool in Rust that finds CSS you have already written: duplicate classes and
                        rules, inline styles that match an existing class, and Tailwind utilities that conflict.
@@ -229,7 +242,7 @@
                        safe cases itself. Published on npm with builds for Windows, macOS and Linux.
                        <a href="https://izaakwhite.github.io/tidy/" target="_blank" rel="noopener">izaakwhite.github.io/tidy</a></p>
                 </article>
-                <article class="project-card">
+                <article class="project-card project-card-link">
                     <h3>&gt; shelf_tv_launcher</h3>
                     <p>A custom Android TV home-screen launcher in Kotlin / Jetpack Compose, built for a
                        low-power TCL TV. Three original themes (frosted-glass carousel, category-bar wave,
@@ -317,8 +330,8 @@
 {
   "name":     "Izaak W. White",
   "email":    "<a href='mailto:izaak.w.white@gmail.com'>izaak.w.white@gmail.com</a>",
-  "linkedin": "<a href='https://www.linkedin.com/in/izaak-white-994319266/' target='_blank'>linkedin.com/in/izaak-white</a>",
-  "github":   "<a href='https://github.com/izaakwhite' target='_blank'>github.com/izaakwhite</a>",
+  "linkedin": "<a href='https://www.linkedin.com/in/izaak-white-994319266/' target='_blank' rel='noopener'>linkedin.com/in/izaak-white</a>",
+  "github":   "<a href='https://github.com/izaakwhite' target='_blank' rel='noopener'>github.com/izaakwhite</a>",
   "status":   "open to opportunities"
 }
             </pre>
@@ -330,7 +343,7 @@
             <h2 class="section-title">// MIPS_CPU</h2>
 
             <div class="mips-toolbar">
-                <select id="mips-sample" class="mips-select" title="load sample program"></select>
+                <select id="mips-sample" class="mips-select" title="load sample program" aria-label="Load sample program"></select>
                 <button class="btn mips-btn" id="mips-assemble">./assemble</button>
                 <button class="btn mips-btn" id="mips-step">./step</button>
                 <button class="btn mips-btn" id="mips-run">./run</button>
@@ -340,7 +353,7 @@
             <div class="mips-grid">
                 <div class="mips-editor-pane">
                     <div class="pane-label">// editor — main.s</div>
-                    <textarea id="mips-source" class="mips-source" spellcheck="false" autocomplete="off"></textarea>
+                    <textarea id="mips-source" class="mips-source" aria-label="MIPS assembly source" spellcheck="false" autocomplete="off"></textarea>
                 </div>
 
                 <div class="mips-side">
@@ -350,7 +363,7 @@
                     </div>
 
                     <div class="mips-pane">
-                        <div class="pane-label">// console <span class="pane-pc" id="mips-status">idle</span></div>
+                        <div class="pane-label">// console <span class="pane-pc" id="mips-status" aria-live="polite">idle</span></div>
                         <pre class="mips-console" id="mips-console"></pre>
                     </div>
 
@@ -368,8 +381,8 @@
 
             <div class="wordle-info">
                 <p class="line">guess the 5-letter word in 6 tries.</p>
-                <p class="line"><span class="ok">█</span> letter is in the word and in the right spot. &nbsp; <span style="color:var(--amber)">█</span> in the word, wrong spot. &nbsp; <span style="color:var(--text-dim)">█</span> not in the word.</p>
-                <p class="line"><span id="wordle-status">word loaded // type to begin</span></p>
+                <p class="line"><span class="ok">█</span> letter is in the word and in the right spot. &nbsp; <span class="legend-present">█</span> in the word, wrong spot. &nbsp; <span class="legend-absent">█</span> not in the word.</p>
+                <p class="line"><span id="wordle-status" aria-live="polite">word loaded // type to begin</span></p>
             </div>
 
             <div class="wordle-board" id="wordle-board"></div>
@@ -419,10 +432,11 @@
         </section>
     </main>
 
-    <script src="./assets/wordlist.js"></script>
-    <script src="script.js?v=5"></script>
-    <script src="game.js?v=4"></script>
-    <script src="wordle.js"></script>
-    <script src="mips.js"></script>
+    <script src="./assets/wordlist.js?v=6"></script>
+    <script src="./assets/answers.js?v=6"></script>
+    <script src="script.js?v=6"></script>
+    <script src="game.js?v=6"></script>
+    <script src="wordle.js?v=6"></script>
+    <script src="mips.js?v=6"></script>
 </body>
 </html>

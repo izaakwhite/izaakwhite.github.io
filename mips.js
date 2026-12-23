@@ -117,15 +117,21 @@
                 case 'srav': this.write(ins.rd, r[ins.rt] >> (r[ins.rs] & 0x1f)); break;
 
                 case 'mult': case 'multu': {
-                    const p = BigInt(r[ins.rs]) * BigInt(r[ins.rt]);
+                    const u = ins.op === 'multu';
+                    const a = u ? r[ins.rs] >>> 0 : r[ins.rs];
+                    const b = u ? r[ins.rt] >>> 0 : r[ins.rt];
+                    const p = BigInt(a) * BigInt(b);
                     this.lo = Number(BigInt.asIntN(32, p)) | 0;
                     this.hi = Number(BigInt.asIntN(32, p >> 32n)) | 0;
                     break;
                 }
                 case 'div': case 'divu': {
                     if (r[ins.rt] !== 0) {
-                        this.lo = (r[ins.rs] / r[ins.rt]) | 0;
-                        this.hi = (r[ins.rs] % r[ins.rt]) | 0;
+                        const u = ins.op === 'divu';
+                        const a = u ? r[ins.rs] >>> 0 : r[ins.rs];
+                        const b = u ? r[ins.rt] >>> 0 : r[ins.rt];
+                        this.lo = (a / b) | 0;
+                        this.hi = (a % b) | 0;
                     }
                     break;
                 }
@@ -135,7 +141,7 @@
                 case 'mtlo': this.lo = r[ins.rs]; break;
 
                 case 'jr':   this.pc = r[ins.rs]; break;
-                case 'jalr': this.write(ins.rd || 31, this.pc); this.pc = r[ins.rs]; break;
+                case 'jalr': this.write(ins.rd, this.pc); this.pc = r[ins.rs]; break;
 
                 case 'addi': case 'addiu': this.write(ins.rt, r[ins.rs] + ins.imm); break;
                 case 'andi': this.write(ins.rt, r[ins.rs] & (ins.imm & 0xffff)); break;
@@ -206,6 +212,28 @@
        Assembler
        ============================================================ */
 
+    // Character literal starting at line[i] (e.g. 'a', ' ', '\n', '\''), or ''
+    function charLiteralAt(line, i) {
+        const m = line.slice(i, i + 4).match(/^'(\\.|[^\\])'/);
+        return m ? m[0] : '';
+    }
+
+    // Drop a trailing # comment, ignoring # inside string/character literals
+    function stripComment(line) {
+        let inStr = false;
+        for (let i = 0; i < line.length; i++) {
+            const c = line[i];
+            if (inStr) {
+                if (c === '\\') i++;
+                else if (c === '"') inStr = false;
+            }
+            else if (c === '"') inStr = true;
+            else if (c === "'") i += Math.max(charLiteralAt(line, i).length - 1, 0);
+            else if (c === '#') return line.slice(0, i);
+        }
+        return line;
+    }
+
     function tokenize(line) {
         // strip strings preserving them as a single token
         const tokens = [];
@@ -226,7 +254,8 @@
                 continue;
             }
             // read until whitespace, comma, or paren
-            let t = '';
+            let t = charLiteralAt(line, i);
+            i += t.length;
             while (i < line.length && !' \t,'.includes(line[i])) {
                 t += line[i]; i++;
             }
@@ -427,16 +456,7 @@
 
         // ---- Pass 1: collect labels, emit data, size text ----
         for (let lineNo = 0; lineNo < lines.length; lineNo++) {
-            let line = lines[lineNo];
-            const hashIdx = (() => {
-                let inStr = false;
-                for (let i = 0; i < line.length; i++) {
-                    if (line[i] === '"') inStr = !inStr;
-                    else if (line[i] === '#' && !inStr) return i;
-                }
-                return -1;
-            })();
-            if (hashIdx >= 0) line = line.slice(0, hashIdx);
+            let line = stripComment(lines[lineNo]);
             line = line.trim();
             if (!line) continue;
 
@@ -664,6 +684,7 @@ done:   li   $v0, 4
 
     const cpu = new CPU();
     let prevRegs = new Int32Array(32);
+    let assembledSource = null; // source currently loaded in cpu, null if none
 
     const regsEl = $('mips-regs');
     const consoleEl = $('mips-console');
@@ -766,21 +787,26 @@ done:   li   $v0, 4
             kind === 'run'   ? 'var(--amber)' : '';
     }
 
+    // Returns true on success
     function doAssemble() {
+        assembledSource = null;
         try {
             assemble(sourceEl.value, cpu);
+            assembledSource = sourceEl.value;
             prevRegs = new Int32Array(cpu.regs);
             renderRegs(); renderConsole(); renderMemory();
             const insCount = cpu.instrs.size;
             setStatus(`assembled // ${insCount} instructions`, 'ok');
+            return true;
         } catch (e) {
             setStatus(e.message, 'error');
-            renderConsole(e.message);
+            renderRegs(); renderConsole(e.message); renderMemory();
+            return false;
         }
     }
 
     function doStep() {
-        if (cpu.instrs.size === 0) { doAssemble(); }
+        if (sourceEl.value !== assembledSource && !doAssemble()) return;
         if (cpu.halted) { setStatus('halted', 'ok'); return; }
         try {
             cpu.step();
@@ -794,7 +820,9 @@ done:   li   $v0, 4
     }
 
     function doRun() {
-        if (cpu.instrs.size === 0) doAssemble();
+        // Reassemble if the source changed, or to restart a finished program
+        const finished = cpu.halted || cpu.steps >= MAX_STEPS;
+        if ((finished || sourceEl.value !== assembledSource) && !doAssemble()) return;
         try {
             while (!cpu.halted && cpu.steps < MAX_STEPS) cpu.step();
             renderRegs(); renderConsole(); renderMemory();
@@ -812,6 +840,7 @@ done:   li   $v0, 4
 
     function doReset() {
         cpu.reset();
+        assembledSource = null;
         prevRegs = new Int32Array(32);
         renderRegs(); renderConsole(); renderMemory();
         setStatus('reset');

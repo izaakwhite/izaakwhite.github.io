@@ -4,12 +4,27 @@ const navLinks = document.querySelectorAll('.nav-link');
 const screens = document.querySelectorAll('.screen');
 const titleSection = document.getElementById('title-section');
 
-function activate(targetId) {
-    if (!document.getElementById(targetId)) return;
+const isScreen = id => [...screens].some(s => s.id === id);
+const hashTarget = () => location.hash.slice(1) || 'home';
+
+// Switch the visible section without touching browser history
+function showScreen(targetId) {
     screens.forEach(s => s.classList.toggle('active', s.id === targetId));
-    navLinks.forEach(l => l.classList.toggle('active', l.dataset.target === targetId));
+    navLinks.forEach(l => {
+        const current = l.dataset.target === targetId;
+        l.classList.toggle('active', current);
+        if (current) l.setAttribute('aria-current', 'page');
+        else l.removeAttribute('aria-current');
+    });
     if (titleSection) titleSection.textContent = targetId;
-    if (history.replaceState) history.replaceState(null, '', '#' + targetId);
+}
+
+// User navigation: switch section and add a history entry if it changed
+function activate(targetId) {
+    if (!isScreen(targetId)) return;
+    const changed = !document.getElementById(targetId).classList.contains('active');
+    showScreen(targetId);
+    history[changed ? 'pushState' : 'replaceState'](null, '', '#' + targetId);
 }
 
 // Mobile hamburger menu
@@ -38,14 +53,29 @@ document.querySelectorAll('[data-target]').forEach(el => {
     });
 });
 
-const initial = (location.hash || '#home').replace('#', '');
-if (document.getElementById(initial)) activate(initial);
+// First load: replace the entry rather than adding one. Unknown hashes show home.
+const initial = isScreen(hashTarget()) ? hashTarget() : 'home';
+showScreen(initial);
+history.replaceState(null, '', '#' + initial);
+
+// Back, forward and hand-edited hashes. pushState never fires this event.
+window.addEventListener('hashchange', () => {
+    if (isScreen(hashTarget())) showScreen(hashTarget());
+});
+
+function openOldPortfolio() {
+    location.href = 'old-portfolio/';
+}
 
 const keyMap = { '1': 'home', '2': 'about', '3': 'skills', '4': 'projects', '5': 'contact', '6': 'game', '7': 'wordle', '8': 'mips' };
 document.addEventListener('keydown', e => {
-    if (e.target.matches('input, textarea')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.matches('input, textarea, select')) return;
+    if (e.key === '9') return openOldPortfolio();
     const target = keyMap[e.key];
-    if (target) activate(target);
+    if (!target) return;
+    e.preventDefault(); // home focuses the shell, which would receive the digit
+    activate(target);
 });
 
 // Live clock
@@ -59,13 +89,13 @@ function tick() {
 tick();
 setInterval(tick, 1000);
 
-// Visitor's public IP + city. Tries multiple providers in order, since
-// any single IP-geo endpoint may be down, rate-limited, or blocked by a
-// privacy extension. Each call has a timeout so a hung request can't stall
-// the chain. Falls back gracefully if all fail.
+// Visitor's public IP + city, looked up only when the visitor clicks.
+// Tries multiple providers in order, since any single IP-geo endpoint may
+// be down, rate-limited, or blocked by a privacy extension. Each call
+// has a timeout so a hung request can't stall the chain. Falls back gracefully if all fail.
 const ipEl = document.getElementById('ip');
 const locEl = document.getElementById('loc');
-if (ipEl || locEl) {
+if (ipEl) {
     const getJSON = async (url, ms = 4000) => {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), ms);
@@ -98,20 +128,28 @@ if (ipEl || locEl) {
         },
     ];
 
-    (async () => {
+    let loading = false;
+    const lookup = async () => {
+        if (loading) return;
+        loading = true;
+        ipEl.textContent = 'IP: loading...';
+        if (locEl) locEl.textContent = 'LOC: ---';
         for (const get of providers) {
             try {
                 const { ip, parts } = await get();
                 if (!ip) throw new Error('no ip');
                 const loc = parts.filter(Boolean).join(', ');
-                if (ipEl) ipEl.textContent = `IP: ${ip}`;
+                ipEl.textContent = `IP: ${ip}`;
                 if (locEl) locEl.textContent = loc ? `LOC: ${loc}` : 'LOC: unknown';
+                ipEl.removeEventListener('click', lookup);
                 return;
             } catch (_) { /* try next provider */ }
         }
-        if (ipEl) ipEl.textContent = 'IP: unavailable';
+        ipEl.textContent = 'IP: unavailable';
         if (locEl) locEl.textContent = 'LOC: unknown';
-    })();
+        loading = false; // allow a retry
+    };
+    ipEl.addEventListener('click', lookup);
 }
 
 /* ============================================================
@@ -120,8 +158,12 @@ if (ipEl || locEl) {
 
 const fs = {
     '~': {
-        dirs: ['about', 'skills', 'projects', 'contact', 'game', 'wordle', 'mips'],
-        files: ['resume.pdf', 'README.md']
+        dirs: ['about', 'skills', 'projects', 'contact', 'game', 'wordle', 'mips', 'old-portfolio'],
+        files: ['about.txt', 'contact.json', 'resume.pdf', 'README.md']
+    },
+    '~/old-portfolio': {
+        dirs: [],
+        files: ['index.html']
     },
     '~/game': {
         dirs: [],
@@ -149,7 +191,7 @@ const fs = {
     },
     '~/skills/backend_cloud': {
         dirs: [],
-        files: ['c_cpp', 'python', 'java', 'node.js', 'express', 'sql', 'aws', 'docker', 'linux', 'bash', 'git']
+        files: ['c_cpp', 'python', 'java', 'node.js', 'express', 'sql', 'aws', 'docker', 'linux', 'bash', 'git', 'graphql', 'postgresql', 'oracle_db', 'gradle']
     },
     '~/skills/hardware_systems': {
         dirs: [],
@@ -160,14 +202,15 @@ const fs = {
         files: [
             'tidy',
             'shelf_tv_launcher',
+            'job_application_tracker',
             'guardian_state_recognizer',
             'cancer_predictor',
-            'cgra_hw_security',
+            'cgra_hw_security_research',
             'systemverilog_cpu',
             'parallel_hash_cracker',
             'custom_bash_shell',
             'wordle_clone',
-            'spotify_karaoke',
+            'spotify_karaoke_app',
             'arduino_rtc_led_sign'
         ]
     },
@@ -179,6 +222,9 @@ const fs = {
 
 // Section-routing dirs (cd into one of these flips the active screen)
 const SECTION_DIRS = new Set(['about', 'skills', 'projects', 'contact', 'home', 'game', 'wordle', 'mips']);
+
+// Ignore inherited keys such as "constructor" when looking up user input
+const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
 
 let cwd = '~';
 const history_ = [];
@@ -218,50 +264,102 @@ function echoCommand(raw) {
 }
 
 function resolvePath(arg) {
-    // Handle ~, .., ., absolute-ish, and relative
-    if (!arg || arg === '~' || arg === '/') return '~';
-    if (arg === '.') return cwd;
-    if (arg === '..') {
-        if (cwd === '~') return '~';
-        const idx = cwd.lastIndexOf('/');
-        return idx === -1 ? '~' : cwd.slice(0, idx);
-    }
-    // strip trailing slash
-    arg = arg.replace(/\/+$/, '');
-
-    if (arg.startsWith('~/')) return arg;
-    if (arg.startsWith('/')) return '~' + arg; // pretend root maps to home
-
-    // multi-segment relative path: "skills/frontend"
+    // Handle ~, .., ., absolute-ish, and relative. Returns null if missing.
+    if (!arg) return '~';
+    const segs = arg.replace(/^\/home\/izaak(?=\/|$)/, '~').split('/');
     let next = cwd;
-    for (const seg of arg.split('/')) {
+    if (segs[0] === '~' || segs[0] === '') { // pretend root maps to home
+        next = '~';
+        segs.shift();
+    }
+    let isFile = false;
+    for (const seg of segs) {
         if (!seg || seg === '.') continue;
+        if (isFile) return null; // nothing lives below a file
         if (seg === '..') {
             const idx = next.lastIndexOf('/');
             next = idx === -1 ? '~' : next.slice(0, idx);
             continue;
         }
-        const node = fs[next];
+        const node = own(fs, next);
         if (!node) return null;
-        if (node.dirs.includes(seg)) {
-            next = next + '/' + seg;
-        } else if (node.files.includes(seg)) {
-            // file — return the full path so caller can detect it's not a dir
-            return next + '/' + seg + '@FILE';
-        } else {
-            return null;
-        }
+        if (node.files.includes(seg)) isFile = true;
+        else if (!node.dirs.includes(seg)) return null;
+        next = next + '/' + seg;
     }
-    return next;
+    // mark files so the caller can detect it's not a dir
+    return isFile ? next + '@FILE' : next;
 }
 
 function listing(path) {
-    const node = fs[path];
+    const node = own(fs, path);
     if (!node) return null;
     const items = [];
     node.dirs.forEach(d => items.push({ name: d, type: 'dir' }));
     node.files.forEach(f => items.push({ name: f, type: 'file' }));
     return items;
+}
+
+/* === File contents (read from the page so they cannot drift) === */
+
+// Visible text of an element: collapsed whitespace, <br> kept as a newline
+function textOf(el) {
+    if (!el) return '';
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('br').forEach(br => br.replaceWith('\u0001'));
+    return copy.textContent.replace(/\s+/g, ' ').replace(/ ?\u0001 ?/g, '\n').trim();
+}
+
+const textOfAll = (selector, sep) => [...document.querySelectorAll(selector)].map(textOf).join(sep);
+
+// Paragraphs of the card whose heading matches, e.g. "// EDUCATION" or "> tidy"
+function cardText(selector, heading) {
+    const card = [...document.querySelectorAll(selector)].find(c => textOf(c.querySelector('h3')) === heading);
+    return card ? [...card.querySelectorAll('p')].map(textOf).join('\n\n') : '';
+}
+
+function contactLink(selector) {
+    const a = document.querySelector('#contact ' + selector);
+    return a ? a.href.replace(/^mailto:/, '') : '';
+}
+
+const aboutText = () => textOfAll('#about .paragraph', '\n\n');
+
+const fileText = {
+    '~/README.md': () => textOfAll('#home .hello, #home .role', '\n'),
+    '~/about.txt': aboutText,
+    '~/about/bio.txt': aboutText,
+    '~/about/experience.txt': () => cardText('#about .info-card', '// EXPERIENCE'),
+    '~/about/education.txt': () => cardText('#about .info-card', '// EDUCATION'),
+    '~/about/location.txt': () => cardText('#about .info-card', '// LOCATION'),
+    '~/contact.json': () => {
+        const pre = document.querySelector('#contact .contact-json');
+        return pre ? pre.textContent.trim() : '';
+    },
+    '~/contact/email.txt': () => contactLink('a[href^="mailto:"]'),
+    '~/contact/linkedin.txt': () => contactLink('a[href*="linkedin.com"]'),
+    '~/contact/github.txt': () => contactLink('a[href*="github.com"]'),
+    '~/game/highscore.dat': () => textOf(document.getElementById('hud-hi')),
+    '~/mips/main.s': () => {
+        const editor = document.getElementById('mips-source');
+        return editor ? editor.value : '';
+    }
+};
+
+function readFile(path) {
+    const read = own(fileText, path);
+    if (read) return read();
+    if (path.startsWith('~/projects/')) return cardText('#projects .project-card', '> ' + path.split('/').pop());
+    return '';
+}
+
+// Shown for files that have no text of their own
+function noContentNote(path) {
+    const section = path.split('/')[1];
+    if (section === 'skills') return 'listed as a skill, no further detail here';
+    if (section === 'old-portfolio') return 'not shown here, try: cd ~/old-portfolio';
+    if (SECTION_DIRS.has(section)) return `nothing to print here, try: cd ~/${section}`;
+    return 'nothing to print';
 }
 
 /* === Commands === */
@@ -271,6 +369,7 @@ const commands = {
         print('available commands:', 'out-info');
         print('  <span class="accent">ls</span> [path]        list directory contents');
         print('  <span class="accent">cd</span> &lt;path&gt;        change directory (cd .., cd ~, cd projects)');
+        print('  <span class="accent">cat</span> &lt;file&gt;        print a file (cat about.txt)');
         print('  <span class="accent">pwd</span>               print working directory');
         print('  <span class="accent">clear</span>             clear the screen');
         print('  <span class="accent">help</span>              show this list');
@@ -284,6 +383,7 @@ const commands = {
     },
 
     ls(args) {
+        args = args.filter(a => !/^-[a-zA-Z]+$/.test(a)); // accept flags such as -la
         const target = args[0] ? resolvePath(args[0]) : cwd;
         if (target === null) {
             print(`ls: cannot access '${escapeHtml(args[0])}': No such file or directory`, 'out-err');
@@ -329,6 +429,12 @@ const commands = {
             print(`cd: not a directory: ${escapeHtml(args[0])}`, 'out-err');
             return;
         }
+        if (target === '~/old-portfolio') {
+            // Separate site, so leave the page instead of switching screens
+            print('opening old-portfolio/ ...', 'out-info');
+            openOldPortfolio();
+            return;
+        }
         setCwd(target);
 
         // If we landed at a section root, route the page
@@ -341,6 +447,32 @@ const commands = {
         }
     },
 
+    cat(args) {
+        if (!args.length) {
+            print('usage: cat &lt;file&gt;', 'out-err');
+            return;
+        }
+        args.forEach(arg => {
+            const target = resolvePath(arg);
+            if (target === null) {
+                print(`cat: ${escapeHtml(arg)}: No such file or directory`, 'out-err');
+                return;
+            }
+            if (!target.endsWith('@FILE')) {
+                print(`cat: ${escapeHtml(arg)}: Is a directory`, 'out-err');
+                return;
+            }
+            const path = target.slice(0, -5);
+            if (path === '~/resume.pdf') {
+                print('resume.pdf: binary file, <a href="./assets/Izaak_White_Resume.pdf" target="_blank" rel="noopener">open it here</a>');
+                return;
+            }
+            const text = readFile(path);
+            if (text) print(escapeHtml(text));
+            else print(`${escapeHtml(arg)}: ${noContentNote(path)}`, 'out-info');
+        });
+    },
+
     clear() {
         out.innerHTML = '';
     }
@@ -351,7 +483,7 @@ function runCommand(raw) {
     echoCommand(raw);
     if (!trimmed) return;
     const [name, ...args] = trimmed.split(/\s+/);
-    const cmd = commands[name];
+    const cmd = own(commands, name);
     if (cmd) {
         cmd(args);
     } else {

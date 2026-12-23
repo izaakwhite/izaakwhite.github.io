@@ -69,11 +69,20 @@
 
     // ---------- State ----------
     const HI_KEY = 'invaders_hi';
+    // storage can throw when blocked (private mode, cookie settings)
+    function loadHi() {
+        try { return parseInt(localStorage.getItem(HI_KEY), 10) || 0; } catch (_) { return 0; }
+    }
+    function saveHi() {
+        if (state.score <= state.hi) return;
+        state.hi = state.score;
+        try { localStorage.setItem(HI_KEY, String(state.hi)); } catch (_) {}
+    }
     const state = {
         mode: 'idle', // 'idle' | 'playing' | 'paused' | 'dead' | 'win' | 'gameover'
         wave: 1,
         score: 0,
-        hi: parseInt(localStorage.getItem(HI_KEY) || '0', 10),
+        hi: loadHi(),
         lives: 3,
         player: null,
         bullets: [],
@@ -130,6 +139,7 @@
     }
 
     function startGame() {
+        saveHi(); // keep a new high score when restarting mid-game
         state.mode = 'playing';
         state.score = 0;
         state.lives = 3;
@@ -148,23 +158,22 @@
         state.eBullets = [];
         resetPlayer();
         spawnAliens(state.wave);
-        showOverlay('> WAVE_' + String(state.wave).padStart(2, '0'), 'press <span class="accent">SPACE</span> to engage', false);
+        showOverlay('> WAVE_' + String(state.wave).padStart(2, '0'), 'press <span class="accent">SPACE</span> or tap to engage', false);
         state.mode = 'idle';
         updateHud();
     }
 
     function gameOver() {
-        if (state.score > state.hi) {
-            state.hi = state.score;
-            localStorage.setItem(HI_KEY, String(state.hi));
-        }
+        saveHi();
         state.mode = 'gameover';
-        showOverlay('> GAME_OVER', 'final score: <span class="accent">' + pad(state.score) + '</span> &nbsp; press <span class="accent">R</span> to restart');
+        showOverlay('> GAME_OVER', 'final score: <span class="accent">' + pad(state.score) + '</span> &nbsp; press <span class="accent">R</span> or tap to restart');
         updateHud();
     }
 
+    let overlayShownAt = 0;
     function showOverlay(title, sub, withControls = true) {
         overlay.classList.remove('hidden');
+        overlayShownAt = performance.now();
         overlayTitle.innerHTML = title;
         overlaySub.innerHTML = sub;
         document.querySelector('.overlay-controls').style.display = withControls ? '' : 'none';
@@ -185,6 +194,9 @@
     function handleKey(e, down) {
         const gameActive = document.getElementById('game').classList.contains('active');
         if (!gameActive) return;
+        // Leave browser shortcuts and form fields alone (releases still count)
+        if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
+        if (down && e.target.closest && e.target.closest('input, textarea, select')) return;
 
         let used = true;
         switch (e.key) {
@@ -219,7 +231,7 @@
     function togglePause() {
         if (state.mode === 'playing') {
             state.mode = 'paused';
-            showOverlay('> PAUSED', 'press <span class="accent">P</span> to resume');
+            showOverlay('> PAUSED', 'press <span class="accent">P</span> or tap to resume');
         } else if (state.mode === 'paused') {
             state.mode = 'playing';
             hideOverlay();
@@ -237,6 +249,12 @@
 
     document.addEventListener('keydown', e => handleKey(e, true));
     document.addEventListener('keyup', e => handleKey(e, false));
+
+    function clearInput() {
+        state.keys.left = state.keys.right = state.keys.fire = false;
+        pointerDown = false;
+    }
+    window.addEventListener('blur', clearInput); // keyup never arrives once focus is gone
 
     // ---------- Touch / pointer: drag to move, tap to fire ----------
     let pointerDown = false, pStartX = 0, pStartT = 0, pMoved = false;
@@ -268,16 +286,18 @@
         pointerDown = false;
         const tap = !pMoved && performance.now() - pStartT < 300;
         if (!tap) return;
-        if (state.mode === 'idle') startOrAdvance();
-        else if (state.mode === 'gameover') startGame();
-        else if (state.mode === 'playing') tryFire(performance.now());
+        tryFire(performance.now());
     });
     canvas.addEventListener('pointercancel', () => { pointerDown = false; });
 
-    // Mobile: touch to start (mobile has no SPACE key)
-    canvas.addEventListener('touchstart', () => {
+    // The overlay covers the canvas whenever play is stopped, so it takes the tap
+    overlay.addEventListener('click', () => {
+        // ignore a rapid-fire tap that lands just as the overlay appears
+        if (performance.now() - overlayShownAt < 400) return;
         if (state.mode === 'idle') startOrAdvance();
-    }, { passive: true });
+        else if (state.mode === 'paused') togglePause();
+        else if (state.mode === 'gameover') startGame();
+    });
 
     // ---------- On-screen buttons ----------
     const btnPause = document.getElementById('game-pause');
@@ -313,8 +333,9 @@
             stepAliens();
         }
 
-        // Alien firing
-        if (Math.random() < 0.012 + state.wave * 0.003) {
+        // Alien firing (chance is per 1/60s, scaled to dt so refresh rate doesn't matter)
+        const fireChance = Math.min(1, 0.012 + state.wave * 0.003);
+        if (Math.random() < 1 - Math.pow(1 - fireChance, dt * 60)) {
             const shooters = bottomMostAliens();
             if (shooters.length) {
                 const a = shooters[Math.floor(Math.random() * shooters.length)];
@@ -466,13 +487,32 @@
     }
 
     // ---------- Loop ----------
+    // Runs only while the game section is showing and the tab is visible
+    const section = document.getElementById('game');
+    let rafId = 0;
+
     function loop(t) {
-        const dt = Math.min(0.05, (t - state.lastFrame) / 1000 || 0);
+        const dt = state.lastFrame ? Math.min(0.05, (t - state.lastFrame) / 1000) : 0;
         state.lastFrame = t;
         update(dt);
         render();
-        requestAnimationFrame(loop);
+        rafId = requestAnimationFrame(loop);
     }
+
+    function syncLoop() {
+        const visible = section.classList.contains('active') && !document.hidden;
+        if (visible && !rafId) {
+            state.lastFrame = 0; // first frame back has dt 0
+            rafId = requestAnimationFrame(loop);
+        } else if (!visible && rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+            clearInput();
+            if (state.mode === 'playing') togglePause();
+        }
+    }
+    new MutationObserver(syncLoop).observe(section, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('visibilitychange', syncLoop);
 
     // ---------- Init ----------
     resetPlayer();
@@ -480,5 +520,5 @@
     state.aliens.forEach(a => a.alive = false); // start screen: empty until SPACE
     updateHud();
     showOverlay('> INSERT_COIN', 'defend the terminal // press <span class="accent">SPACE</span> or tap to start');
-    requestAnimationFrame(loop);
+    syncLoop();
 })();

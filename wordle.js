@@ -1,4 +1,5 @@
-// Wordle — terminal port. Uses window.WORDLIST loaded from assets/wordlist.js
+// Wordle — terminal port. Guesses are checked against window.WORDLIST (assets/wordlist.js),
+// answers are picked from window.WORDLE_ANSWERS (assets/answers.js)
 
 (function () {
     const board = document.getElementById('wordle-board');
@@ -13,6 +14,7 @@
 
     const WORDS = (window.WORDLIST || []).filter(w => w && w.length === COLS).map(w => w.toLowerCase());
     const VALID = new Set(WORDS);
+    const ANSWERS = (window.WORDLE_ANSWERS || []).filter(w => VALID.has(w));
 
     const state = {
         target: '',
@@ -20,6 +22,7 @@
         current: '',
         row: 0,
         done: false,
+        gameId: 0,     // bumped on every new game so stale timers can be ignored
         keyState: {}   // letter -> 'correct' | 'present' | 'absent'
     };
 
@@ -70,11 +73,12 @@
 
     // ---------- Game ----------
     function pickWord() {
-        if (!WORDS.length) return 'crane';
-        return WORDS[Math.floor(Math.random() * WORDS.length)];
+        if (!ANSWERS.length) return 'crane';
+        return ANSWERS[Math.floor(Math.random() * ANSWERS.length)];
     }
 
     function newGame() {
+        state.gameId += 1;
         state.target = pickWord();
         state.guesses = [];
         state.current = '';
@@ -87,6 +91,12 @@
             k.classList.remove('correct', 'present', 'absent');
         });
         setStatus(`new word loaded // ${WORDS.length.toLocaleString()} words in dictionary`);
+    }
+
+    // setTimeout that does nothing if a new game has started in the meantime
+    function later(fn, ms) {
+        const id = state.gameId;
+        setTimeout(() => { if (id === state.gameId) fn(); }, ms);
     }
 
     function setStatus(msg, kind = 'info') {
@@ -154,7 +164,7 @@
             state.keyState[ch] = next;
         }
         // Defer keyboard color update to after flip animation
-        setTimeout(applyKeyColors, COLS * 110 + 250);
+        later(applyKeyColors, COLS * 110 + 250);
 
         state.guesses.push(guess);
         state.row += 1;
@@ -162,12 +172,12 @@
 
         if (guess === state.target) {
             state.done = true;
-            setTimeout(() => setStatus(`solved in ${state.guesses.length}/${ROWS} // press ./new_word for another`, 'win'), COLS * 110 + 200);
+            later(() => setStatus(`solved in ${state.guesses.length}/${ROWS} // press ./new_word for another`, 'win'), COLS * 110 + 200);
         } else if (state.row >= ROWS) {
             state.done = true;
-            setTimeout(() => setStatus(`out of guesses // word was "${state.target.toUpperCase()}"`, 'lose'), COLS * 110 + 200);
+            later(() => setStatus(`out of guesses // word was "${state.target.toUpperCase()}"`, 'lose'), COLS * 110 + 200);
         } else {
-            setTimeout(() => setStatus('guess again'), COLS * 110 + 200);
+            later(() => setStatus('guess again'), COLS * 110 + 200);
         }
     }
 
@@ -235,6 +245,7 @@
     document.addEventListener('keydown', e => {
         if (!screen.classList.contains('active')) return;
         if (e.target.matches('input, textarea')) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'Enter') { e.preventDefault(); handleKey('ENTER'); return; }
         if (e.key === 'Backspace') { e.preventDefault(); handleKey('BACK'); return; }
         if (/^[a-zA-Z]$/.test(e.key)) { handleKey(e.key.toLowerCase()); }
