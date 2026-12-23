@@ -299,6 +299,12 @@
         'j','jal','syscall','nop'
     ]);
 
+    // div/divu with three registers is a pseudo-op: div, then mflo into the first
+    function isNative(op, args) {
+        if ((op === 'div' || op === 'divu') && args.length === 3) return false;
+        return NATIVE_OPS.has(op);
+    }
+
     // Pseudo expansion (instruction count). Used by pass 1 for sizing.
     function pseudoSize(op, args) {
         switch (op) {
@@ -312,6 +318,7 @@
             case 'beqz': case 'bnez': return 1;
             case 'bgt': case 'blt': case 'bge': case 'ble': return 2;
             case 'mul': return 2; // mult + mflo
+            case 'div': case 'divu': return 2; // div + mflo
             case 'neg': case 'negu': return 1;
             case 'not': return 1;
             case 'nop': return 1;
@@ -390,6 +397,12 @@
             case 'mul': {
                 return [
                     { op: 'mult', rs: regNum(args[1]), rt: regNum(args[2]) },
+                    { op: 'mflo', rd: regNum(args[0]) }
+                ];
+            }
+            case 'div': case 'divu': {
+                return [
+                    { op, rs: regNum(args[1]), rt: regNum(args[2]) },
                     { op: 'mflo', rd: regNum(args[0]) }
                 ];
             }
@@ -524,7 +537,7 @@
             const tokens = tokenize(line);
             const op = tokens[0].toLowerCase();
             const args = tokens.slice(1);
-            const size = NATIVE_OPS.has(op) ? 1 : pseudoSize(op, args);
+            const size = isNative(op, args) ? 1 : pseudoSize(op, args);
             stmts.push({ pc: textPC, op, args, lineNo });
             textPC += size * 4;
         }
@@ -533,7 +546,7 @@
         for (const stmt of stmts) {
             try {
                 let decoded;
-                if (NATIVE_OPS.has(stmt.op)) {
+                if (isNative(stmt.op, stmt.args)) {
                     decoded = [decodeNative(stmt.op, stmt.args, labels)];
                 } else {
                     decoded = expand(stmt.op, stmt.args, labels);
