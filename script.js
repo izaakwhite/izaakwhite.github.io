@@ -201,6 +201,7 @@ const fs = {
         dirs: [],
         files: [
             'tidy',
+            'fruit_dock',
             'shelf_tv_launcher',
             'job_application_tracker',
             'guardian_state_recognizer',
